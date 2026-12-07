@@ -139,9 +139,9 @@ while ($true) {
 
         Add-Content -Path $ProcessedFile -Value $entryId -Encoding UTF8
         [void]$processedSet.Add($entryId)
-        Write-Log "TRIÉ [$($matched.name)] $senderEmail -> $destDir"
+        Write-Log "TRIE [$($matched.name)] $senderEmail -> $destDir"
       } catch {
-        Write-Log "ERREUR accès dossier ($destDir) — sera réessayé au prochain cycle : $($_.Exception.Message)"
+        Write-Log "ERREUR acces dossier ($destDir) - sera reessaye au prochain cycle : $($_.Exception.Message)"
       }
     }
 
@@ -155,6 +155,7 @@ while ($true) {
 `;
 
 const LAUNCH_BAT = `@echo off
+chcp 65001 >nul
 title MailFlow Pro - Tri automatique Outlook
 echo Demarrage de la surveillance Outlook (sans droits admin)...
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File "%~dp0Trier-Outlook-Auto.ps1"
@@ -222,10 +223,16 @@ export function streamLocalAgentZip(
     })),
   };
 
+  const ps1WithBom = Buffer.concat([
+    Buffer.from([0xef, 0xbb, 0xbf]),
+    Buffer.from(LOCAL_OUTLOOK_PS1.replace(/\r?\n/g, '\r\n'), 'utf8'),
+  ]);
+  const batCrlf = Buffer.from(LAUNCH_BAT.replace(/\r?\n/g, '\r\n'), 'utf8');
+
   archive.pipe(res);
-  archive.append(LOCAL_OUTLOOK_PS1, { name: 'Trier-Outlook-Auto.ps1' });
-  archive.append(LAUNCH_BAT, { name: 'Lancer-Sans-Admin.bat' });
+  archive.append(ps1WithBom, { name: 'Trier-Outlook-Auto.ps1' });
+  archive.append(batCrlf, { name: 'Lancer-Sans-Admin.bat' });
   archive.append(JSON.stringify(configJson, null, 2), { name: 'regles-clients.json' });
-  archive.append(README_NO_IT, { name: 'LISEZ-MOI.txt' });
+  archive.append(README_NO_IT.replace(/\r?\n/g, '\r\n'), { name: 'LISEZ-MOI.txt' });
   archive.finalize();
 }

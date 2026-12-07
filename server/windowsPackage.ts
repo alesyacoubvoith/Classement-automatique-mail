@@ -306,10 +306,16 @@ export function streamWindowsPackageZip(
     }
   });
 
+  const toPs1Bom = (text: string) =>
+    Buffer.concat([
+      Buffer.from([0xef, 0xbb, 0xbf]),
+      Buffer.from(text.replace(/\r?\n/g, '\r\n'), 'utf8'),
+    ]);
+
   archive.pipe(res);
   archive.append(WINDOWS_AGENT_CODE, { name: 'mailflow-service.mjs' });
-  archive.append(INSTALL_PS1, { name: 'install-service.ps1' });
-  archive.append(UNINSTALL_PS1, { name: 'uninstall-service.ps1' });
+  archive.append(toPs1Bom(INSTALL_PS1), { name: 'install-service.ps1' });
+  archive.append(toPs1Bom(UNINSTALL_PS1), { name: 'uninstall-service.ps1' });
   archive.append(WINSW_XML, { name: 'MailFlowProService.xml' });
   archive.append(INNO_SETUP_ISS, { name: 'installer.iss' });
   archive.append(README_MD, { name: 'README-INSTALLATION-ENTREPRISE.md' });
