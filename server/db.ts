@@ -176,6 +176,34 @@ export function initDatabase(): void {
 
     addLog('info', 'initialisation', 'Base SQLite initialisée avec 3 règles de démarrage (Amazon, Dell, DHL).');
   }
+
+  // Ensure user-requested direct rule for imam.chawki@voith.com -> J:\Turbo\VTFV\IT\Projets IT\
+  const voithExists = db
+    .prepare("SELECT id FROM rules WHERE LOWER(sender_email) = 'imam.chawki@voith.com'")
+    .get();
+  if (!voithExists) {
+    db.prepare(`
+      INSERT INTO rules (
+        name, company_name, sender_email, sender_domain,
+        subject_keywords, body_keywords, destination_path, enabled, priority
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+    `).run(
+      'IMAM CHAWKI (VOITH)',
+      'Voith',
+      'imam.chawki@voith.com',
+      '',
+      '',
+      '',
+      'J:\\Turbo\\VTFV\\IT\\Projets IT\\',
+      1,
+      1
+    );
+    addLog(
+      'info',
+      'regles',
+      'Règle ajoutée : tous les e-mails de imam.chawki@voith.com -> J:\\Turbo\\VTFV\\IT\\Projets IT\\'
+    );
+  }
 }
 
 export function addLog(

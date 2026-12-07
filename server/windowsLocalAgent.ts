@@ -88,60 +88,73 @@ while ($true) {
 
     $outlook = New-Object -ComObject Outlook.Application
     $namespace = $outlook.GetNamespace("MAPI")
-    $inbox = $namespace.GetDefaultFolder(6) # 6 = Boîte de réception
-    $items = $inbox.Items
-    $items.Sort("[ReceivedTime]", $true)
+    $foldersToScan = @($namespace.GetDefaultFolder(6), $namespace.GetDefaultFolder(5)) # 6 = Boîte de réception, 5 = Éléments envoyés
 
     $blockedExt = @(".exe", ".bat", ".cmd", ".vbs", ".ps1", ".scr", ".msi", ".dll", ".js", ".hta")
     if ($cfg.blockedExtensions) { $blockedExt = $cfg.blockedExtensions }
 
-    $countChecked = 0
-    foreach ($mail in $items) {
-      if ($countChecked -ge 40) { break }
-      $countChecked++
-      if ($mail.Class -ne 43) { continue } # 43 = olMail
+    foreach ($folder in $foldersToScan) {
+      if (-not $folder) { continue }
+      $items = $folder.Items
+      $items.Sort("[ReceivedTime]", $true)
 
-      $entryId = $mail.EntryID
-      if ($processedSet.Contains($entryId)) { continue }
+      $countChecked = 0
+      foreach ($mail in $items) {
+        if ($countChecked -ge 50) { break }
+        $countChecked++
+        if ($mail.Class -ne 43) { continue } # 43 = olMail
 
-      $senderEmail = $mail.SenderEmailAddress
-      if ($mail.SenderEmailType -eq "EX") {
-        try { $senderEmail = $mail.Sender.GetExchangeUser().PrimarySmtpAddress } catch {}
-      }
+        $entryId = $mail.EntryID
+        if ($processedSet.Contains($entryId)) { continue }
 
-      $matched = Match-Rule $senderEmail $mail.Subject $mail.Body $cfg.rules
-      if (-not $matched) { continue }
-
-      $dt = $mail.ReceivedTime
-      $destDir = $matched.destinationPath.TrimEnd("\\")
-      if ($cfg.organizeByYearMonth) {
-        $destDir = Join-Path (Join-Path $destDir $dt.Year.ToString()) $MonthsFr[$dt.Month - 1]
-      }
-
-      try {
-        if (-not (Test-Path $destDir)) { New-Item -ItemType Directory -Path $destDir -Force | Out-Null }
-
-        $dateStr = $dt.ToString("yyyy-MM-dd")
-        $subjSlug = Sanitize-Name $mail.Subject
-        $msgPath = Get-UniquePath $destDir ("{0}_{1}.msg" -f $dateStr, $subjSlug)
-        $mail.SaveAs($msgPath, 9) # 9 = olMSGUnicode (mail complet + pièces jointes)
-
-        foreach ($att in $mail.Attachments) {
-          $attName = Sanitize-Name $att.FileName
-          $ext = [System.IO.Path]::GetExtension($attName).ToLower()
-          if ($blockedExt -contains $ext) {
-            Write-Log "PJ dangereuse ignorée ($attName) pour $senderEmail"
-            continue
+        $senderEmail = $mail.SenderEmailAddress
+        if ($mail.SenderEmailType -eq "EX" -or -not ($senderEmail -like "*@*")) {
+          try {
+            $resolved = $mail.Sender.GetExchangeUser().PrimarySmtpAddress
+            if ($resolved) { $senderEmail = $resolved }
+          } catch {}
+          if (-not ($senderEmail -like "*@*")) {
+            try {
+              $resolved2 = $mail.PropertyAccessor.GetProperty("http://schemas.microsoft.com/mapi/proptag/0x5D01001F")
+              if ($resolved2) { $senderEmail = $resolved2 }
+            } catch {}
           }
-          $attPath = Get-UniquePath $destDir $attName
-          $att.SaveAsFile($attPath)
         }
 
-        Add-Content -Path $ProcessedFile -Value $entryId -Encoding UTF8
-        [void]$processedSet.Add($entryId)
-        Write-Log "TRIE [$($matched.name)] $senderEmail -> $destDir"
-      } catch {
-        Write-Log "ERREUR acces dossier ($destDir) - sera reessaye au prochain cycle : $($_.Exception.Message)"
+        $matched = Match-Rule $senderEmail $mail.Subject $mail.Body $cfg.rules
+        if (-not $matched) { continue }
+
+        $dt = $mail.ReceivedTime
+        $destDir = $matched.destinationPath.TrimEnd("\\")
+        if ($cfg.organizeByYearMonth) {
+          $destDir = Join-Path (Join-Path $destDir $dt.Year.ToString()) $MonthsFr[$dt.Month - 1]
+        }
+
+        try {
+          if (-not (Test-Path $destDir)) { New-Item -ItemType Directory -Path $destDir -Force | Out-Null }
+
+          $dateStr = $dt.ToString("yyyy-MM-dd")
+          $subjSlug = Sanitize-Name $mail.Subject
+          $msgPath = Get-UniquePath $destDir ("{0}_{1}.msg" -f $dateStr, $subjSlug)
+          $mail.SaveAs($msgPath, 9) # 9 = olMSGUnicode (mail complet + pièces jointes)
+
+          foreach ($att in $mail.Attachments) {
+            $attName = Sanitize-Name $att.FileName
+            $ext = [System.IO.Path]::GetExtension($attName).ToLower()
+            if ($blockedExt -contains $ext) {
+              Write-Log "PJ dangereuse ignorée ($attName) pour $senderEmail"
+              continue
+            }
+            $attPath = Get-UniquePath $destDir $attName
+            $att.SaveAsFile($attPath)
+          }
+
+          Add-Content -Path $ProcessedFile -Value $entryId -Encoding UTF8
+          [void]$processedSet.Add($entryId)
+          Write-Log "TRIE [$($matched.name)] $senderEmail -> $destDir"
+        } catch {
+          Write-Log "ERREUR acces dossier ($destDir) - sera reessaye au prochain cycle : $($_.Exception.Message)"
+        }
       }
     }
 
@@ -172,6 +185,8 @@ COMMENT L'UTILISER EN 3 ÉTAPES :
 1. Extrayez ce dossier ZIP dans vos Documents (ex : C:\\Users\\Vous\\Documents\\MailFlowPro\\).
 2. Assurez-vous que Microsoft Outlook (version classique Windows) est ouvert sur votre PC.
 3. Double-cliquez sur : Lancer-Sans-Admin.bat
+   (Si votre antivirus supprime le fichier .bat : clic droit sur Trier-Outlook-Auto.ps1 -> Exécuter avec PowerShell,
+    ou ouvrez PowerShell dans ce dossier et tapez : powershell -ExecutionPolicy Bypass -File .\\Trier-Outlook-Auto.ps1)
 
 DÉMARRAGE AUTOMATIQUE AVEC WINDOWS (OPTIONNEL, SANS DROITS ADMIN) :
 - Appuyez sur Touche Windows + R, tapez : shell:startup puis Entrée.
