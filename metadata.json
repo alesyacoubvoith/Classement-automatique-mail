@@ -1,0 +1,6 @@
+{
+  "name": "MailFlow Pro — Automatisation Outlook",
+  "description": "Outil professionnel d'automatisation, de capture complète (.eml et pièces jointes) et de classement réseau des e-mails Microsoft Outlook.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
